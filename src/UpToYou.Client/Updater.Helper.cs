@@ -62,11 +62,15 @@ public static class UpdaterHelper {
     DownloadAndInstall(this PackageHeader packageHeader, Updater updater) {
         if (packageHeader.IsInstalled(updater))
             throw new InvalidOperationException($"Update {packageHeader} is already installed");
-        var package = packageHeader.Id.DownloadPackageById(updater.HostClient);
-        var difference = package.GetDifference(programDirectory: updater.ProgramDirectory);
+        var difference = packageHeader.GetPackageDifference(updater);
         difference.DownloadPackageDifference(updater);
         return difference.InstallPackageDifference(updater);
     }
+
+    //Added by claude-fable-5-2: public, so an application can download an update with DownloadPackageDifference and install it later with InstallPackageDifference.
+    public static PackageDifference
+    GetPackageDifference(this PackageHeader packageHeader, Updater updater) =>
+        packageHeader.Id.DownloadPackageById(updater.HostClient).GetDifference(programDirectory: updater.ProgramDirectory);
     
     public static void 
     ExecuteRunner(this Updater updater) {
