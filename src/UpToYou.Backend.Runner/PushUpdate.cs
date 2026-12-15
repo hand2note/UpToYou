@@ -85,7 +85,11 @@ public static class
 PushUpdateHelper {
     
     public static void 
-    PushUpdate(this PushUpdateOptions options) =>
+    PushUpdate(this PushUpdateOptions options) => options.PushUpdate(host: options.GetFilesHost());
+
+    //Added by claude-fable-5-2: the caller chooses the host, a SignedHost signs the update.
+    public static void 
+    PushUpdate(this PushUpdateOptions options, IHost host) =>
         PushUpdate(
             workingDirectory:options.WorkingDirectory ?? Environment.CurrentDirectory.AppendPath(UniqueId.NewUniqueId()),
             sourceDirectory: options.SourceDirectory,
@@ -93,7 +97,7 @@ PushUpdateHelper {
             projectionSpecs:  options.ProjectionSpecsFile?.ParseProjectionFromFile(),
             updateNotesFiles: options.UpdateNotesFiles?.ToList() ?? new List<string>(),
             allowEmptyNotes: options.ForceIfEmptyNotes,
-            host: options.GetFilesHost()
+            host: host
         );
 
     /// <returns>Package Id</returns>

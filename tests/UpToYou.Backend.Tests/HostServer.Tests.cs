@@ -37,7 +37,7 @@ InMemoryHost:  IHost {
     }
     
     public byte[]
-    GetFileBytes(RelativePath path) => Files.TryGetValue(path, out var result) ? result : throw new InvalidOperationException($"File {path.Value.Quoted()} not found");
+    GetFileBytes(RelativePath path) => Files.TryGetValue(path, out var result) ? result : throw new FileNotFoundException($"File {path.Value.Quoted()} not found");
 }
     
 public static class HostServerTests {

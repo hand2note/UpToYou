@@ -11,17 +11,42 @@ namespace UpToYou.Core {
 public static class HostHelper {
 
     internal static RelativePath UpdatesManifestPathOnHost => ".updates.proto.xz".ToRelativePath();
-    internal static string AllPackagesGlobPattern => $"packages\\*.package*";
-    internal static string AllProjectionsGlobalPattern => $"projections\\*.projection*";
+    //Edited by claude-fable-5-2: the directories of the host have names, RequiresSignatureOnHost and IsHostedFileOnHost use them too.
+    internal const string PackagesDirectoryOnHost = "packages";
+    internal const string ProjectionsDirectoryOnHost = "projections";
+    internal const string UpdateNotesDirectoryOnHost = "notes";
+    internal const string SignaturesDirectoryOnHost = "signatures";
+    internal const string HostedFilesDirectoryOnHost = "data";
+    internal static string AllPackagesGlobPattern => $"{PackagesDirectoryOnHost}\\*.package*";
+    internal static string AllProjectionsGlobalPattern => $"{ProjectionsDirectoryOnHost}\\*.projection*";
 
     internal static RelativePath
-    GetPackageFileOnHost(this string packageId) => $"packages/{packageId}.package.proto.xz".ToRelativePath();
+    GetPackageFileOnHost(this string packageId) => $"{PackagesDirectoryOnHost}/{packageId}.package.proto.xz".ToRelativePath();
 
     internal static RelativePath
-    GetPackageProjectionFileOnHost(this string packageId) => $"projections/{packageId}.projection.proto.xz".ToRelativePath();
+    GetPackageProjectionFileOnHost(this string packageId) => $"{ProjectionsDirectoryOnHost}/{packageId}.projection.proto.xz".ToRelativePath();
+
+    //Added by claude-fable-5-2: the files a client reads before it knows any hash of them: the manifest, packages, projections and update notes.
+    public static bool
+    RequiresSignatureOnHost(this RelativePath path) {
+        var hostPath = path.ToHostPath();
+        return hostPath == UpdatesManifestPathOnHost.Value ||
+            hostPath.StartsWith(value: $"{PackagesDirectoryOnHost}/", comparisonType: StringComparison.Ordinal) ||
+            hostPath.StartsWith(value: $"{ProjectionsDirectoryOnHost}/", comparisonType: StringComparison.Ordinal) ||
+            hostPath.StartsWith(value: $"{UpdateNotesDirectoryOnHost}/", comparisonType: StringComparison.Ordinal);
+    }
+
+    //Added by claude-fable-5-2
+    public static bool
+    IsHostedFileOnHost(this RelativePath path) =>
+        path.ToHostPath().StartsWith(value: $"{HostedFilesDirectoryOnHost}/", comparisonType: StringComparison.Ordinal);
+
+    //Added by claude-fable-5-2
+    internal static string
+    ToHostPath(this RelativePath path) => path.Value.Replace(oldChar: '\\', newChar: '/');
 
     internal static RelativePath
-    ToHostedFileSubUrlOnHost(this RelativePath path) => "data".AppendPath(path.Value).ToRelativePath();
+    ToHostedFileSubUrlOnHost(this RelativePath path) => HostedFilesDirectoryOnHost.AppendPath(path.Value).ToRelativePath();
 
     internal static RelativePath
     ToDeltasSubUrlOnHost(this RelativePath path) => "data\\deltas".AppendPath(path.Value).ToRelativePath();
@@ -51,7 +76,7 @@ public static class HostHelper {
         client.DownloadBytes(GetUpdateNotesFileOnHost(packageName, locale)).Decompress().ToUtf8String();
 
     internal static RelativePath
-    GetUpdateNotesFileOnHost(string packageName, string locale) => $"notes/{UpdateNotesHelper.GetUpdateNotesFileName(packageName, locale)}.xz".ToRelativePath();
+    GetUpdateNotesFileOnHost(string packageName, string locale) => $"{UpdateNotesDirectoryOnHost}/{UpdateNotesHelper.GetUpdateNotesFileName(packageName, locale)}.xz".ToRelativePath();
 
     public static Package
     DownloadPackageById(this string packageId, IHostClient client) =>
@@ -76,9 +101,15 @@ public static class HostHelper {
     DownloadProjection(this RelativePath path, IHostClient client) => 
         path.DownloadBytes(client).Decompress().DeserializeProto<PackageProjection>();
 
+    //Edited by claude-fable-5-2: a hosted file is not unpacked before its hash equals the hash in the signed projection.
     internal static string
-    DownloadHostedFile(this PackageProjectionFile packageProjectionFile, string outDirectory, IHostClient client) =>
-        packageProjectionFile.SubUrl.DownloadFile(client, outDirectory);
+    DownloadHostedFile(this PackageProjectionFile packageProjectionFile, string outDirectory, IHostClient client) {
+        var result = packageProjectionFile.SubUrl.DownloadFile(client, outDirectory);
+        if (result.GetFileHash() == packageProjectionFile.FileHash)
+            return result;
+        result.RemoveFile();
+        throw new UpdateVerificationException($"The hash of the hosted file {packageProjectionFile.SubUrl.Value.Quoted()} differs from the hash in the projection");
+    }
 
     public static string
     DownloadFile(this RelativePath path,  IHostClient client, string outDirectory) {

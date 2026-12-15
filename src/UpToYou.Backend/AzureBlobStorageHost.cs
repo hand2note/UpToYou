@@ -38,9 +38,16 @@ AzureBlobStorage: IHost {
     public BlobContainerClient 
     RootContainer => _rootContainer.Value;
 
+    //Edited by claude-fable-5-2: a missing blob is a FileNotFoundException, as on the other hosts, so a file without a signature is reported as unsigned.
     public void 
-    DownloadFile(RelativePath path, IProgress<long> progress, CancellationToken cancellationToken, Stream outStream) => 
-        RootContainer.GetBlobClient(path).DownloadTo(outStream);
+    DownloadFile(RelativePath path, IProgress<long> progress, CancellationToken cancellationToken, Stream outStream) {
+        try {
+            RootContainer.GetBlobClient(path).DownloadTo(outStream);
+        }
+        catch (Azure.RequestFailedException exception) when (exception.Status == 404) {
+            throw new FileNotFoundException(message: $"{path.Value.Quoted()} is not found on the host", innerException: exception);
+        }
+    }
     
     public void 
     UploadFile(RelativePath path, Stream inStream) =>

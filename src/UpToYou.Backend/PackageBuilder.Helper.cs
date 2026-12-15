@@ -45,7 +45,9 @@ internal static class BuilderHelper {
             path:fileSpec,
             fileSize: outFile.GetFileSize(),
             fileHash:outFile.GetFileHash(),
-            fileVersion:outFile.GetFileVersion()  );
+            fileVersion:outFile.GetFileVersion(),
+            //Added by claude-fable-5-2
+            fileSha256Hash: outFile.GetFileSha256Hash());
     }
     
     internal static (PackageProjection projection, string projectionFilesDir)

@@ -9,6 +9,7 @@
 [assembly: InternalsVisibleTo("UpToYou.Core.Tests")]
 [assembly: InternalsVisibleTo("UpToYou.Backend.Tests")]
 [assembly: InternalsVisibleTo("UpToYou.Backend.Runner.Tests")]
+[assembly: InternalsVisibleTo("UpToYou.Client.Tests")]
 [assembly: InternalsVisibleTo("Updater.Client.Wpf.Debug")]
 
 namespace UpToYou.Core {

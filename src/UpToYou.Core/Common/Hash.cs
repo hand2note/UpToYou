@@ -26,6 +26,17 @@ internal static class Hash {
     public static string
     GetHash(this byte[] bytes) => new MemoryStream(bytes).GetHash();
 
+    //Added by claude-fable-5-2
+    public static string
+    GetSha256Hash(this byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+    //Added by claude-fable-5-2
+    public static string
+    GetFileSha256Hash(this string file) {
+        using var stream = file.OpenFileForRead();
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
     public static string
     GetTotalFilesHash(this IEnumerable<string> files) {
         var ms = new MemoryStream();

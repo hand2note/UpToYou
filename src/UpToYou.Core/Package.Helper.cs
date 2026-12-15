@@ -36,6 +36,16 @@ public static class PackageHelper {
             throw new InvalidOperationException($"Expected {packageFile.FileVersion} of {packageFile.Path.Value.Quoted()} but was {path.GetFileVersion()?.ToString().Quoted()}");
     }
     
+    //Added by claude-fable-5-2: the file is the one the signed package describes. A package published before SHA-256 hashes has only MD5 hashes.
+    public static void
+    VerifyFileHash(this PackageFile packageFile, string file) {
+        var isSameHash = string.IsNullOrEmpty(packageFile.FileSha256Hash)
+            ? file.GetFileHash() == packageFile.FileHash
+            : file.GetFileSha256Hash() == packageFile.FileSha256Hash;
+        if (!isSameHash)
+            throw new UpdateVerificationException($"The hash of the update file {packageFile.Path.Value.Quoted()} differs from the hash in the package");
+    }
+
     public static IEnumerable<PackageHeader>
     OrderByVersion(this IEnumerable<PackageHeader> packages) => packages.OrderByDescending(x => x.Version);
 }

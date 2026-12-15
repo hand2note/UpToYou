@@ -90,6 +90,9 @@ PackageProjectionFileDeltaContent : IProjectionFileContent {
     [ProtoMember(1)] 
     public ImmutableList<PackageFileDelta> PackageFileDeltas {get;}
     public PackageProjectionFileDeltaContent(ImmutableList<PackageFileDelta> packageFileDeltas) => PackageFileDeltas = packageFileDeltas;
+
+    //Added by claude-fable-5-2: a projection with deltas could not be read from a host without a parameterless constructor.
+    protected PackageProjectionFileDeltaContent() => PackageFileDeltas = ImmutableList<PackageFileDelta>.Empty;
     
     public IEnumerable<string> RelevantPackageFileIds => PackageFileDeltas.Select(x => x.PackageFileId);
 }

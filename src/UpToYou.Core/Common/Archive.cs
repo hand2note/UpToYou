@@ -60,7 +60,8 @@ internal static class Archive {
     public static string
     ExtractArchive(this Stream inStream, string outDir) {
         using var tar = TarArchive.CreateInputTarArchive(inputStream: inStream, nameEncoding: Encoding.UTF8);
-        tar.ExtractContents(outDir.CreateDirectoryIfAbsent());
+        //Edited by claude-fable-5-2: an entry of a downloaded archive can't be extracted outside the directory.
+        tar.ExtractContents(destinationDirectory: outDir.CreateDirectoryIfAbsent(), allowParentTraversal: false);
         return outDir;
     }
 }

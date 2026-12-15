@@ -12,6 +12,8 @@ Files {
     public static string
     AppendPath(this string path1, string path2) {
         if (Path.IsPathRooted(path2)) throw new ArgumentException("Can't append rooted path", nameof(path2));
+        //Added by claude-fable-5-2: a path from a package or a projection can't leave the directory it is appended to.
+        if (path2.Split('/', '\\').Contains("..")) throw new ArgumentException($"Can't append a path that refers to a parent directory: {path2.Quoted()}", nameof(path2));
 
         if (Path.IsPathRooted(path1))
             return Path.Combine(path1, path2);

@@ -76,7 +76,10 @@ public static class UpdaterHelper {
     ExecuteRunner(this Updater updater) {
         var applicationStartupFile = Process.GetCurrentProcess().MainModule?.FileName ?? throw new InvalidOperationException("Main module of the current process not found");
         var processesIdsToWaitExit = new int[]{ Process.GetCurrentProcess().Id};
-        Process.Start("Updater.exe", $"{updater.UpdateFilesDirectory.AppendPath(".uptoyou.runner").Quoted()} {updater.BackupDirectory.Quoted()} {applicationStartupFile.Quoted()} {processesIdsToWaitExit.AggregateToString(",").Quoted()}");
+        //Edited by claude-fable-5-2: Updater.exe is started by its full path in the program directory, a bare name is searched in other directories too.
+        Process.Start(
+            fileName: updater.ProgramDirectory.AppendPath("Updater.exe"),
+            arguments: $"{updater.GetRunnerDirectory().Quoted()} {updater.BackupDirectory.Quoted()} {applicationStartupFile.Quoted()} {processesIdsToWaitExit.AggregateToString(",").Quoted()}");
     }
     
     public static bool 
@@ -190,6 +193,9 @@ public static class UpdaterHelper {
     internal static PackageDifference? 
     InstallAccessibleFiles(this PackageDifference difference, Updater Updater) {
         Updater.InitBackupDirectory();
+        //Added by claude-fable-5-2: Updater.exe copies every file of the runner directory into the program directory, so it holds only the files verified below.
+        if (Updater.GetRunnerDirectory().DirectoryExists())
+            Updater.GetRunnerDirectory().RemoveDirectory();
         var updateFilesHashes = difference.GetUpdateFilesHashes(Updater);
         var updateFilesCache = Collections.DistinctBy(updateFilesHashes, x => x.hash).ToDictionary(x => x.hash, x => x.file);
         
@@ -218,6 +224,10 @@ public static class UpdaterHelper {
         difference.Package.VerifyInstallation(Updater.ProgramDirectory);
     }
 
+    //Added by claude-fable-5-2
+    private static string
+    GetRunnerDirectory(this Updater updater) => updater.UpdateFilesDirectory.AppendPath(".uptoyou.runner");
+
     private static void
     InitBackupDirectory(this Updater Updater) {
         if (Updater.IsBackupEnabled) {
@@ -232,13 +242,8 @@ public static class UpdaterHelper {
         foreach (var fileDifference in packageDifference.DifferentFiles) {
             var packageFile = fileDifference.PackageFile;
             var file = packageFile.Path.ToAbsolute(Updater.UpdateFilesDirectory);
-            if (file.FileExists()) {
-                #if DEBUG
-                Contract.Assert(file.GetFileHash() == packageFile.FileHash,
-                    $"Update file hash is not equal expected in its packageFile ({file.Quoted()})");
-                #endif
+            if (file.FileExists())
                 yield return (packageFile.FileHash, file);
-            }
             else
                 yield return (packageFile.FileHash, fileDifference.GetDeltaFile(Updater.UpdateFilesDirectory));
         }
@@ -252,46 +257,40 @@ public static class UpdaterHelper {
 
     internal static void
     PrepareForRunner(this PackageFileDifference fileDifference, Updater updater, Dictionary<string, string> fileHashToPath) {
-        var runnerDirectory = updater.UpdateFilesDirectory.AppendPath(".uptoyou.runner").CreateDirectoryIfAbsent();
-        
-        if (!fileHashToPath.TryGetValue(fileDifference.PackageFile.FileHash, out var updateFile))
-            throw new InvalidOperationException(
-                $"Update file with hash = {fileDifference.PackageFile.FileHash.Quoted()} not found for packageFile {fileDifference.PackageFile.Path.Value.Quoted()}");
-
-        var fileForRunner = fileDifference.PackageFile.Path.ToAbsolute(runnerDirectory);
-        if (updateFile.IsPackageDeltaFile()) {
-            if (!updateFile.IsUnpackedDeltaFile())
-                throw new InvalidOperationException($"Expecting all delta files to be unpacked, but {updateFile.Quoted()} is packed");
-            
-            fileDifference.ActualFileState.Path.CopyFile(fileForRunner);
-            fileForRunner.ApplyDelta(updateFile);
-            updater.Logger.LogDebug($"{fileDifference.PackageFile.Path} copied to the runner's source directory and applied delta to.");
-        }
-        else {
-            updateFile.CopyFile(fileForRunner);
-            updater.Logger.LogDebug($"File copied to {fileForRunner}");
-        }
+        var fileForRunner = fileDifference.PackageFile.Path.ToAbsolute(updater.GetRunnerDirectory().CreateDirectoryIfAbsent());
+        fileDifference.WriteVerifiedFile(fileHashToPath: fileHashToPath, destination: fileForRunner);
+        updater.Logger.LogDebug($"File written to {fileForRunner}");
     }
 
     private static void
     UpdateFile(this PackageFileDifference fileDifference, Updater Updater, Dictionary<string, string> fileHashToPath) {
+        if (Updater.IsBackupEnabled)
+            fileDifference.Backup(Updater);
+        fileDifference.WriteVerifiedFile(fileHashToPath: fileHashToPath, destination: fileDifference.ActualFileState.Path);
+        Updater.Logger.LogDebug($"File {fileDifference.PackageFile.Path} is updated");
+    }
+
+    //Added by claude-fable-5-2: writes the new file of a package to the destination: the update file itself, or the installed file with the delta applied. The file is first written next to the destination and replaces it only when it is the file of the signed package.
+    private static void
+    WriteVerifiedFile(this PackageFileDifference fileDifference, Dictionary<string, string> fileHashToPath, string destination) {
         if (!fileHashToPath.TryGetValue(fileDifference.PackageFile.FileHash, out var updateFile))
             throw new InvalidOperationException(
                 $"Update file with hash = {fileDifference.PackageFile.FileHash.Quoted()} not found for packageFile {fileDifference.PackageFile.Path.Value.Quoted()}");
+        if (updateFile.IsPackageDeltaFile() && !updateFile.IsUnpackedDeltaFile())
+            throw new InvalidOperationException($"Expecting all delta files to be unpacked, but {updateFile.Quoted()} is packed");
 
-        if (Updater.IsBackupEnabled)
-            fileDifference.Backup(Updater);
-
-        if (updateFile.IsPackageDeltaFile()) {
-            if (!updateFile.IsUnpackedDeltaFile())
-                throw new InvalidOperationException($"Expecting all delta files to be unpacked, but {updateFile.Quoted()} is packed");
-
-            fileDifference.ActualFileState.Path.ApplyDelta(updateFile);
-            Updater.Logger.LogDebug($"Applied delta to {fileDifference.PackageFile.Path}");
+        var tempFile = (destination + "." + UniqueId.NewUniqueId()).CreateParentDirectoryIfAbsent();
+        try {
+            if (updateFile.IsPackageDeltaFile())
+                using (var fileStream = tempFile.OpenFileForWrite())
+                    BinaryDelta.ApplyDelta(fileDifference.ActualFileState.Path, updateFile, fileStream);
+            else
+                updateFile.CopyFile(tempFile);
+            fileDifference.PackageFile.VerifyFileHash(file: tempFile);
+            tempFile.MoveFile(destination);
         }
-        else {
-            updateFile.CopyFile(fileDifference.ActualFileState.Path);
-            Updater.Logger.LogDebug($"File copied to {fileDifference.PackageFile.Path}");
+        finally {
+            tempFile.RemoveFileIfExists();
         }
     }
 
@@ -304,20 +303,6 @@ public static class UpdaterHelper {
                     .ToAbsoluteFilePath(Updater.BackupDirectory));
     }
 
-    private static void
-    ApplyDelta(this string inFile, string deltaFile) {
-        var tempFile = inFile + "." + UniqueId.NewUniqueId();
-        try {
-            using (var fs = tempFile.OpenFileForWrite())
-                BinaryDelta.ApplyDelta(inFile, deltaFile, fs);
-            tempFile.MoveFile(inFile);
-        }
-        finally {
-            tempFile.RemoveFileIfExists();
-        }
-        
-    }
-    
     public static bool 
     IsUpdateRunnerQueued() => "updaterequested".ToAbsoluteFilePath(Environment.CurrentDirectory).FileExists();
 

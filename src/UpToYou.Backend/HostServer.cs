@@ -111,7 +111,7 @@ HostServerHelper {
     RemovePackage(this IHost host, string packageId) {
         var package = packageId.DownloadPackageById(host);
         host.Remove(packageId.GetPackageFileOnHost());
-        host.UpdateUpdatesManifest(x => x.RemovePackage(packageId));
+        host.UpdateUpdatesManifest(manifest => manifest.RemovePackage(packageId));
         var projection = package.DownloadProjection(host);
         host.RemoveProjectionFiles(projection);
     }
@@ -131,13 +131,12 @@ HostServerHelper {
 
     }
 
+    //Edited by claude-fable-5-2: the changed manifest is uploaded, the result of the update was dropped and the old manifest was uploaded again.
     internal static void
-    UpdateUpdatesManifest(this IHost host, Action<UpdatesManifest> update) {
+    UpdateUpdatesManifest(this IHost host, Func<UpdatesManifest, UpdatesManifest> update) {
         var updatesManifest = host.DownloadUpdatesManifestIfExists();
-        if (updatesManifest != null) {
-            update(updatesManifest);
-            updatesManifest.UploadUpdateManifest(host);
-        }
+        if (updatesManifest != null)
+            update(updatesManifest).UploadUpdateManifest(host);
     }
 
     internal static void

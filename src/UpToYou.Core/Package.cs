@@ -15,7 +15,6 @@ public class Package {
     public Package(PackageHeader header, ImmutableDictionary<RelativePath, PackageFile> files) {
         Header = header;
         Files = files;
-        _idToFile = new Lazy<Dictionary<string, PackageFile>>(() => Files.Values.ToDictionary(x => x.Id, x => x));
     }
 
     protected Package() => Files = ImmutableDictionary<RelativePath, PackageFile>.Empty;
@@ -24,9 +23,11 @@ public class Package {
     public Version Version => Header.Version;
     public string Name => Header.Name;
 
-    private readonly Lazy<Dictionary<string, PackageFile>> _idToFile;
-    public PackageFile GetFileById(string id) => _idToFile.Value.TryGetValue(id, out var res) ? res : throw new InvalidOperationException($"PackageFile with id = {id.Quoted()} not found");
-    public PackageFile? TryGetFileById(string id) => _idToFile.Value.TryGetValue(id, out var res) ? res : null;
+    //Edited by claude-fable-5-2: built on the first use, a package read from a host is created without the constructor and had no dictionary.
+    private Dictionary<string, PackageFile>? _idToFile;
+    private Dictionary<string, PackageFile> IdToFile => _idToFile ??= Files.Values.ToDictionary(x => x.Id, x => x);
+    public PackageFile GetFileById(string id) => IdToFile.TryGetValue(id, out var res) ? res : throw new InvalidOperationException($"PackageFile with id = {id.Quoted()} not found");
+    public PackageFile? TryGetFileById(string id) => IdToFile.TryGetValue(id, out var res) ? res : null;
     public PackageFile? TryGetFileByPath(RelativePath path) => Files.TryGetValue(path, out var res) ? res : null;
     public PackageFile GetFileByPath(RelativePath path) => Files.TryGetValue(path, out var res) ? res : throw new InvalidOperationException($"File by path {path.Value.Quoted()} not found");
 
@@ -45,12 +46,15 @@ PackageFile {
     [ProtoMember(3)] public long FileSize {get;}
     [ProtoMember(4)] public string FileHash {get;}
     [ProtoMember(5)] public Version? FileVersion {get;}
-    public PackageFile(string id, RelativePath path, long fileSize, string fileHash, Version? fileVersion) {
+    //Added by claude-fable-5-2: null in the packages published before the updates were signed, FileHash is MD5.
+    [ProtoMember(6)] public string? FileSha256Hash {get;}
+    public PackageFile(string id, RelativePath path, long fileSize, string fileHash, Version? fileVersion, string? fileSha256Hash) {
         Id = id;
         Path = path;
         FileSize = fileSize;
         FileHash = fileHash;
         FileVersion = fileVersion;
+        FileSha256Hash = fileSha256Hash;
     }
     
     public string GetFile(string srcDir) => Path.ToAbsolute(srcDir);
