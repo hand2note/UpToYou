@@ -4,9 +4,11 @@
 param(
     [string]$PackageName = "Hand2Note Windows x64",
     [string]$Version = "4.0.0.4",
-    [string]$AzureConnectionString = "DefaultEndpointsProtocol=https;AccountName=h2n;AccountKey=jzzncAXQsNVh7A7rHngOefRCKgiyIoGhizo8/rZy58cshUAnuT7fygVLNWToNycFTLT3EiMTBKHoXYo4dXrV2A==;EndpointSuffix=core.windows.net",
+    [string]$AzureConnectionString = ${env:UpToYou.AzureConnectionString},
     [string]$AzureRootContainer = "uptoyou-hand2note4-ring0"
 )
+
+if (-not $AzureConnectionString) { throw "Set the UpToYou.AzureConnectionString environment variable or pass -AzureConnectionString" }
 
 & dotnet publish "$PSScriptRoot/../src/UpToYou.Backend.Runner"
 Start-Sleep -Milliseconds 500
