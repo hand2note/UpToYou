@@ -46,23 +46,7 @@ RemovePackageModule {
 
         host.RemovePackage(packageToRemove.Id);
         logger.LogInformation($"Package {packageToRemove.Header.Name} {packageToRemove.Version} built on {packageToRemove.Header.DatePublished} has been removed from the host");
-
-        var updateManifest  = host.DownloadUpdatesManifestIfExists();
-        if (updateManifest == null) {
-            logger.LogWarning("Update manifest doesn't exists");
-            return;
-        }
-
-        if (!updateManifest.TryGetPackage(options.PackageName, options.PackageVersion.ParseVersion(), out var package)) {
-            logger.LogWarning($"Update with version {options.PackageVersion.ParseVersion()} and name {(options.PackageName??string.Empty).Quoted()} not found in the update manifest");
-            return;
-        }
-        
-        updateManifest = updateManifest.RemovePackage(package.Id);
-
-        updateManifest.UploadUpdateManifest(host);
-        logger.LogInformation("Update manifest has been successfully updated");
-
+        //Edited by claude-fable-5-2: host.RemovePackage has removed the package from the manifest, a second removal here found nothing and logged a warning.
     }
 }
 

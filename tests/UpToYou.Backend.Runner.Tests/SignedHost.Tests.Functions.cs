@@ -7,13 +7,12 @@ using System.Linq;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using UpToYou.Backend;
-using UpToYou.Backend.Runner;
 using UpToYou.Backend.Tests;
+using UpToYou.Client;
 using UpToYou.Core;
 using UpToYou.Core.Tests;
 
-namespace UpToYou.Client.Tests;
+namespace UpToYou.Backend.Runner.Tests;
 
 public class
 TestHostFileSigner: IHostFileSigner {
@@ -39,7 +38,11 @@ UpdateTest {
         Signer = signer;
     }
 
-    public SignedHost SignedHost => new SignedHost(host: Host, channel: ReleaseChannel, signer: Signer);
+    public SignedHost SignedHost => new SignedHost(
+        host: Host,
+        channel: ReleaseChannel,
+        signer: Signer,
+        trustedPublicKeys: [Signer.PublicKey]);
     public SignedHostClient HostClient => new SignedHostClient(hostClient: Host, channel: ReleaseChannel, publicKeys: [Signer.PublicKey]);
     public string ProgramDirectory => Directory.AppendPath("program");
     public string UpdateFilesDirectory => Directory.AppendPath("updates");
@@ -48,7 +51,7 @@ UpdateTest {
 }
 
 public static class
-UpdaterTestFunctions {
+SignedHostTestFunctions {
 
     public static UpdateTest
     CreateUpdateTest(this string testName) {

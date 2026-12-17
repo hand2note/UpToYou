@@ -21,8 +21,19 @@ SignedHostClient: IHostClient {
     }
 
     public void
-    DownloadFile(RelativePath path, IProgress<long> progress, CancellationToken cancellationToken, Stream outStream) =>
-        this.DownloadVerifiedFile(path: path, progress: progress, cancellationToken: cancellationToken, outStream: outStream);
+    DownloadFile(RelativePath path, IProgress<long> progress, CancellationToken cancellationToken, Stream outStream) {
+        if (path.IsHostedFileOnHost())
+            HostClient.DownloadFile(
+                path: path,
+                progress: progress,
+                cancellationToken: cancellationToken,
+                outStream: outStream);
+        else
+            outStream.Write(buffer: this.DownloadVerifiedBytes(
+                path: path,
+                progress: progress,
+                cancellationToken: cancellationToken));
+    }
 }
 
 public class

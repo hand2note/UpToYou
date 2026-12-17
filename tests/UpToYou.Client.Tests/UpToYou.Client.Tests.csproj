@@ -13,9 +13,4 @@
     <PackageReference Include="coverlet.collector" Version="3.0.2" />
   </ItemGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\..\src\UpToYou.Client\UpToYou.Client.csproj" />
-    <ProjectReference Include="..\UpToYou.Backend.Runner.Tests\UpToYou.Backend.Runner.Tests.csproj" />
-  </ItemGroup>
-
 </Project>

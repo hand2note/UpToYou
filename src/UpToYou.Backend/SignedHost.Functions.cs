@@ -1,4 +1,5 @@
 //This file is written by claude-fable-5-2
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -10,13 +11,19 @@ namespace UpToYou.Backend;
 public static class
 SignedHostFunctions {
 
+    //The files a client reads before it knows any hash of them: the manifest, packages, projections and update notes. Any other file is uploaded as it is.
+    public static bool
+    RequiresSignatureOnHost(this RelativePath path) {
+        var hostPath = path.ToHostPath();
+        return hostPath == HostHelper.UpdatesManifestPathOnHost.Value ||
+            hostPath.StartsWith(value: "packages/", comparisonType: StringComparison.Ordinal) ||
+            hostPath.StartsWith(value: "projections/", comparisonType: StringComparison.Ordinal) ||
+            hostPath.StartsWith(value: "notes/", comparisonType: StringComparison.Ordinal);
+    }
+
     //The signature is uploaded before the file: a reader never finds the new content without its signature.
     public static void
     UploadSignedFile(this SignedHost host, RelativePath path, Stream inStream) {
-        if (!path.RequiresSignatureOnHost()) {
-            host.Host.UploadFile(path, inStream);
-            return;
-        }
         using var memoryStream = new MemoryStream();
         inStream.CopyTo(memoryStream);
         var bytes = memoryStream.ToArray();
@@ -35,26 +42,33 @@ SignedHostFunctions {
     //True when a manifest of the host was signed at least once, whatever its content was.
     public static bool
     HasUpdatesManifestSignature(this IHost host) =>
-        host.GetAllFiles().Any(path => path.ToHostPath().StartsWith(
-            value: $"{HostHelper.SignaturesDirectoryOnHost}/{HostHelper.UpdatesManifestPathOnHost.Value}.",
-            comparisonType: System.StringComparison.Ordinal));
+        HostHelper.UpdatesManifestPathOnHost.HasSignatureOnHost(allHostFiles: host.GetAllFiles());
 
-    //Signs every file that requires a signature and has none, and returns these files. The manifest is signed last: its signature tells that the files it leads to are signed.
+    //Signs every file that requires a signature and was never signed, and returns these files. A file changed after it was signed is left as it is: somebody who can't sign changed it. The manifest is signed last: its signature tells that the files it leads to are signed.
     public static List<RelativePath>
     SignUnsignedFiles(this SignedHost host) {
         var allFiles = host.Host.GetAllFiles();
-        var allHostPaths = new HashSet<string>(collection: allFiles.Select(path => path.ToHostPath()));
-        var result = new List<RelativePath>();
-        foreach (var path in allFiles
-            .Where(path => path.RequiresSignatureOnHost())
-            .OrderBy(path => path.ToHostPath() == HostHelper.UpdatesManifestPathOnHost.Value)) {
-            var sha256Hash = host.Host.DownloadBytes(path).GetSha256Hash();
-            if (allHostPaths.Contains(path.GetSignaturePathOnHost(sha256Hash).ToHostPath()))
-                continue;
-            host.UploadSignature(path: path, sha256Hash: sha256Hash);
-            result.Add(path);
-        }
+        var result = allFiles
+            .Where(path => path.RequiresSignatureOnHost() && !path.HasSignatureOnHost(allHostFiles: allFiles))
+            .OrderBy(path => path.ToHostPath() == HostHelper.UpdatesManifestPathOnHost.Value)
+            .ToList();
+        foreach (var path in result)
+            host.SignFile(path);
         return result;
+    }
+
+    //Signs the manifest as it is on the host now, whoever changed it.
+    public static void
+    SignUpdatesManifest(this SignedHost host) => host.SignFile(HostHelper.UpdatesManifestPathOnHost);
+
+    private static void
+    SignFile(this SignedHost host, RelativePath path) =>
+        host.UploadSignature(path: path, sha256Hash: host.Host.DownloadBytes(path).GetSha256Hash());
+
+    private static bool
+    HasSignatureOnHost(this RelativePath path, List<RelativePath> allHostFiles) {
+        var signaturePathPrefix = path.GetSignaturePathPrefixOnHost();
+        return allHostFiles.Any(file => file.ToHostPath().StartsWith(value: signaturePathPrefix, comparisonType: StringComparison.Ordinal));
     }
 
     private static void

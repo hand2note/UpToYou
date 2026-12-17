@@ -58,7 +58,8 @@ HostServerHelper {
             throw new InvalidOperationException("Given files to download not found in the hosted package");
         
         relevantHostedFiles = FilterHostedFiles(relevantHostedFiles).ToList();
-        return relevantHostedFiles.AsParallel().Select(x => x.SubUrl.DownloadFile(host, outDirectory)).ToList();
+        //Edited by claude-fable-5-2: a delta is built only from a hosted file whose hash equals the hash in the signed projection.
+        return relevantHostedFiles.DownloadAllHostedFiles(outDirectory, host).ToList();
 
         IEnumerable<PackageProjectionFile>
         FilterHostedFiles(IList<PackageProjectionFile> hostedFiles) {
@@ -107,12 +108,12 @@ HostServerHelper {
         hostedFilesToUpload.ForEach(x => host.UploadFile(x.SubUrl, x.SubUrl.Value.GetFileName().ToAbsoluteFilePath(@in.sourceDir).VerifyFileExistence())); 
     }
 
+    //Edited by claude-fable-5-2: the manifest stops leading to the package before the files of the package are removed.
     internal static void
     RemovePackage(this IHost host, string packageId) {
-        var package = packageId.DownloadPackageById(host);
-        host.Remove(packageId.GetPackageFileOnHost());
+        var projection = packageId.DownloadPackageById(host).DownloadProjection(host);
         host.UpdateUpdatesManifest(manifest => manifest.RemovePackage(packageId));
-        var projection = package.DownloadProjection(host);
+        host.Remove(packageId.GetPackageFileOnHost());
         host.RemoveProjectionFiles(projection);
     }
 

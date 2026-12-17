@@ -1,5 +1,6 @@
 //This file is written by claude-fable-5-2
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -12,36 +13,21 @@ namespace UpToYou.Core;
 public static class
 SignedHostClientFunctions {
 
-    //A hosted file is downloaded as it is: DownloadHostedFile compares it with the hash in the signed projection. Any other file is downloaded only with a signature of a trusted key.
-    public static void
-    DownloadVerifiedFile(
+    public static byte[]
+    DownloadVerifiedBytes(
         this SignedHostClient client,
         RelativePath path,
         IProgress<long> progress,
-        CancellationToken cancellationToken,
-        Stream outStream) {
-        if (path.IsHostedFileOnHost()) {
-            client.HostClient.DownloadFile(
-                path: path,
-                progress: progress,
-                cancellationToken: cancellationToken,
-                outStream: outStream);
-            return;
-        }
-        if (!path.RequiresSignatureOnHost())
-            throw new UpdateVerificationException($"{path.Value.Quoted()} is neither a signed file nor a hosted file of updates");
+        CancellationToken cancellationToken) {
         using var memoryStream = new MemoryStream();
         client.HostClient.DownloadFile(
             path: path,
             progress: progress,
             cancellationToken: cancellationToken,
             outStream: memoryStream);
-        var bytes = memoryStream.ToArray();
-        client.VerifySignature(path, bytes);
-        outStream.Write(
-            buffer: bytes,
-            offset: 0,
-            count: bytes.Length);
+        var result = memoryStream.ToArray();
+        client.VerifySignature(path, result);
+        return result;
     }
 
     public static void
@@ -89,26 +75,30 @@ SignedHostClientFunctions {
     //The signature of a file is found by the hash of its content: a file changed on the host has no signature, and the signature of the new content never replaces the one a reader is about to download.
     public static RelativePath
     GetSignaturePathOnHost(this RelativePath path, string sha256Hash) =>
-        $"{HostHelper.SignaturesDirectoryOnHost}/{path.ToHostPath()}.{sha256Hash}.sig".ToRelativePath();
+        $"{path.GetSignaturePathPrefixOnHost()}{sha256Hash}.sig".ToRelativePath();
+
+    public static string
+    GetSignaturePathPrefixOnHost(this RelativePath path) => $"signatures/{path.ToHostPath()}.";
 
     public static bool
     TryGetUpdateVerificationException(this Exception exception, out UpdateVerificationException result) {
-        result = default;
-        if (exception is UpdateVerificationException verificationException) {
-            result = verificationException;
-            return true;
-        }
-        if (exception is AggregateException aggregateException) {
-            foreach (var innerException in aggregateException.InnerExceptions)
-                if (innerException.TryGetUpdateVerificationException(out result))
-                    return true;
-            return false;
-        }
-        return exception.InnerException != null && exception.InnerException.TryGetUpdateVerificationException(out result);
+        result = exception.GetSelfAndInnerExceptions().OfType<UpdateVerificationException>().FirstOrDefault();
+        return result != null;
     }
 
     private static bool
     IsFileNotFoundOnHost(this Exception exception) =>
-        exception is FileNotFoundException or HttpRequestException { StatusCode: HttpStatusCode.NotFound } ||
-        exception is AggregateException aggregateException && aggregateException.InnerExceptions.Any(IsFileNotFoundOnHost);
+        exception.GetSelfAndInnerExceptions().Any(inner => inner is FileNotFoundException or HttpRequestException { StatusCode: HttpStatusCode.NotFound });
+
+    private static IEnumerable<Exception>
+    GetSelfAndInnerExceptions(this Exception exception) {
+        yield return exception;
+        IEnumerable<Exception> innerExceptions = exception switch {
+            AggregateException aggregateException => aggregateException.InnerExceptions,
+            { InnerException: { } innerException } => [innerException],
+            _ => []
+        };
+        foreach (var result in innerExceptions.SelectMany(GetSelfAndInnerExceptions))
+            yield return result;
+    }
 }
